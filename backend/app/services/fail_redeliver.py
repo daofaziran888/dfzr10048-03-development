@@ -4,6 +4,7 @@ from __future__ import annotations
 from typing import Any
 
 from app.services.base import BaseModuleService
+from app.services.source_trace import source_trace_service
 from app.store import store
 
 
@@ -14,8 +15,29 @@ class FailRedeliverService(BaseModuleService):
     LIST_FIELDS = ["重投编号", "关联分片", "失败阶段", "失败原因", "重投次数", "重投策略", "重投结论", "重投时间"]
     REQUIRED_FIELDS = ["重投编号", "关联分片", "失败阶段"]
     STATUS_ORDER = ["待重投", "重投中", "已补齐", "重投放弃"]
-    ACTION_RULES = {"启动重投": "重投中", "确认补齐": "已补齐", "放弃重投": "重投放弃"}
+    ACTION_RULES = {
+        "启动重投": "重投中",
+        "领取重投": "重投中",
+        "确认领用": "重投中",
+        "确认补齐": "已补齐",
+        "结算": "已补齐",
+        "放弃重投": "重投放弃",
+    }
     NEGATIVE_ACTIONS = []
+
+    def run_action(self, entry_id: int, action: str) -> tuple[dict[str, Any] | None, str]:
+        entry = store.find(self.MODULE, entry_id)
+        if entry is not None and action in {"领取", "领取重投", "确认领用"}:
+            claim, message = source_trace_service.claim(str(entry.get("重投编号", "")), {})
+            if claim is None:
+                return None, message
+            return store.find(self.MODULE, entry_id), message
+        if entry is not None and action in {"结算", "结算补齐"}:
+            settlement, message = source_trace_service.settle(str(entry.get("重投编号", "")), {})
+            if settlement is None:
+                return None, message
+            return store.find(self.MODULE, entry_id), message
+        return super().run_action(entry_id, action)
 
     def register_redeliver(
         self, redeliver_id: str, shard_id: str, fail_stage: str,

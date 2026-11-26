@@ -15,6 +15,22 @@
       </div>
     </header>
 
+    <div v-if="meta.key === 'media_audit'" class="audit-view-switch" data-testid="audit-view-switch">
+      <button class="btn" :class="{ primary: !sourceViewOpen }" type="button" data-testid="audit-ledger-tab" @click="closeSourceView">
+        审计台账
+      </button>
+      <button class="btn" :class="{ primary: sourceViewOpen }" type="button" data-testid="source-view-tab" @click="openSourceView()">
+        来源视图
+      </button>
+    </div>
+
+    <SourceTracePanel
+      v-if="meta.key === 'media_audit' && sourceViewOpen"
+      :initial-pack="sourcePack"
+      @close="closeSourceView"
+    />
+
+    <template v-else>
     <div class="stat-row">
       <article v-for="item in stats" :key="item.label" class="stat-card">
         <span class="stat-label">{{ item.label }}</span>
@@ -60,6 +76,15 @@
             >
               {{ action }}
             </button>
+            <button
+              v-if="meta.key === 'media_audit' && String(row['关联对象'] || '').includes('SBPK')"
+              class="link source-trace-row-action"
+              type="button"
+              :data-testid="`trace-source-${row.id}`"
+              @click="openSourceView(String(row['关联对象'] || 'V2'))"
+            >
+              来源追查
+            </button>
           </td>
         </tr>
         <tr v-if="!rows.length">
@@ -90,12 +115,15 @@
       <span>共 {{ total }} 条{{ meta.name }}记录</span>
       <span v-if="errorMessage" class="error-text">{{ errorMessage }}</span>
     </footer>
+    </template>
   </section>
 </template>
 
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
 
+import SourceTracePanel from '@/components/SourceTracePanel.vue'
 import {
   createEntry,
   downloadEntries,
@@ -106,7 +134,13 @@ import {
 import type { EntryRow } from '@/data/types'
 
 const props = defineProps<{ moduleKey: string }>()
+const route = useRoute()
+const router = useRouter()
 const meta = moduleMeta(props.moduleKey)
+const sourceViewOpen = ref(
+  props.moduleKey === 'media_audit' && (route.query.view === 'source' || route.path.endsWith('/source-view') || route.path.endsWith('/source') || route.path.endsWith('/sources')),
+)
+const sourcePack = ref(String(route.query.pack ?? 'V2'))
 const rows = ref<EntryRow[]>([])
 const total = ref(0)
 const errorMessage = ref('')
@@ -133,6 +167,17 @@ const statusSummary = computed(() =>
 function resetFilters() {
   filters.value = {}
   void reload()
+}
+
+function openSourceView(pack?: string) {
+  sourcePack.value = pack && pack !== 'undefined' ? pack : 'V2'
+  sourceViewOpen.value = true
+  void router.replace({ path: route.path, query: { view: 'source', pack: sourcePack.value } })
+}
+
+function closeSourceView() {
+  sourceViewOpen.value = false
+  void router.replace({ path: route.path, query: {} })
 }
 
 async function exportRows() {
@@ -189,3 +234,11 @@ async function reload() {
 
 onMounted(reload)
 </script>
+
+<style scoped>
+.audit-view-switch {
+  display: flex;
+  gap: 8px;
+  margin: 0 0 12px;
+}
+</style>

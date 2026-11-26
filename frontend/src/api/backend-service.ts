@@ -59,3 +59,37 @@ export async function loadOverview(): Promise<OverviewResult> {
   if (!response.ok) throw new Error('运营概览读取失败')
   return await response.json()
 }
+
+export type SourceTraceResponse = {
+  ok: boolean
+  message?: string
+  [key: string]: unknown
+}
+
+export async function sourceTraceGet(path: string): Promise<SourceTraceResponse> {
+  const response = await request(path)
+  const body = (await response.json().catch(() => ({}))) as SourceTraceResponse
+  if (!response.ok || body.ok === false) {
+    throw new Error(String(body.message ?? '来源视图读取失败'))
+  }
+  return body
+}
+
+export async function sourceTracePost(
+  path: string,
+  values: Record<string, unknown> = {},
+): Promise<SourceTraceResponse> {
+  const response = await request(path, {
+    method: 'POST',
+    body: JSON.stringify(values),
+  })
+  const body = (await response.json().catch(() => ({}))) as SourceTraceResponse
+  if (!response.ok || body.ok === false) {
+    throw new Error(String(body.message ?? '来源追查操作失败'))
+  }
+  return body
+}
+
+export function sourceMaterialBytesUrl(materialNo: string): string {
+  return `/api/source-trace/materials/${encodeURIComponent(materialNo)}/bytes`
+}
